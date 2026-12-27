@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#050207">
+<title>Роза для тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050207;color:#fff;font-family:Arial,sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:100vw;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 50% 47%,#250817 0%,#10040e 38%,#050207 75%)}
+canvas{display:block;width:100%;height:100%}
+.caption{position:absolute;left:0;right:0;bottom:max(28px,env(safe-area-inset-bottom));text-align:center;pointer-events:none}
+.caption .small{font-size:10px;letter-spacing:5px;color:#e8a5c7;opacity:.8;text-transform:uppercase}
+.caption .main{margin-top:9px;font-family:Georgia,serif;font-size:clamp(24px,7vw,38px);letter-spacing:2px;color:#ffe5f2;text-shadow:0 0 12px #ff4eaa,0 0 28px #d51b76}
+.hint{position:absolute;top:max(18px,env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:11px;letter-spacing:2px;color:#c98eae;opacity:.75}
+#again{position:absolute;right:16px;top:max(14px,env(safe-area-inset-top));border:1px solid #9b4775;background:#1b0917;color:#ffd9ec;border-radius:22px;padding:9px 13px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="hint">A LITTLE ROSE FOR YOU</div>
+  <button id="again">Перезапустить</button>
+  <canvas id="art"></canvas>
+  <div class="caption"><div class="small">с любовью</div><div class="main">для тебя</div></div>
+</div>
+<script>
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#10040e');tg.setBackgroundColor('#050207')}catch(e){}}
+const canvas=document.getElementById('art'),ctx=canvas.getContext('2d');
+let W,H,DPR,particles=[],start=performance.now(),rotation=0;
+const phrase='ДЛЯ ТЕБЯ · ';
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  canvas.width=Math.floor(W*DPR);canvas.height=Math.floor(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);build();
+}
+function rand(a,b){return a+Math.random()*(b-a)}
+function addPetal(a,r,len,width,n,layer){
+  for(let i=0;i<n;i++){
+    let v=Math.sqrt(Math.random()),u=rand(-1,1);
+    let spread=width*Math.sin(Math.PI*v)**.8;
+    let px=u*spread, py=len*v;
+    let x=r*Math.cos(a)+px*Math.cos(a)-py*Math.sin(a);
+    let y=r*Math.sin(a)+px*Math.sin(a)+py*Math.cos(a);
+    let z=layer+Math.sin(Math.PI*v)*.28+rand(-.08,.08);
+    particles.push({x,y,z,seed:Math.random()*100,layer});
+  }
+}
+function build(){
+ particles=[];
+ for(let i=0;i<11;i++)addPetal(i*Math.PI*2/11,.08,1.15,.48,170,0);
+ for(let i=0;i<9;i++)addPetal(i*Math.PI*2/9+.2,.04,.88,.38,150,.25);
+ for(let i=0;i<7;i++)addPetal(i*Math.PI*2/7,.02,.62,.29,125,.5);
+ for(let i=0;i<5;i++)addPetal(i*Math.PI*2/5,.01,.39,.20,90,.75);
+ for(let i=0;i<330;i++){let a=rand(0,Math.PI*2),r=Math.sqrt(Math.random())*.22;particles.push({x:Math.cos(a)*r,y:Math.sin(a)*r,z:rand(.8,1.1),seed:Math.random()*100,layer:1})}
+}
+function draw(now){
+ let t=(now-start)/1000;rotation=t*.12;
+ ctx.clearRect(0,0,W,H);
+ let cx=W/2,cy=H*.47,scale=Math.min(W*.34,H*.245);
+ // faint halo
+ let halo=ctx.createRadialGradient(cx,cy,scale*.05,cx,cy,scale*1.65);
+ halo.addColorStop(0,'rgba(245,45,145,.18)');halo.addColorStop(1,'rgba(245,45,145,0)');
+ ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
+ let sorted=particles.map((p,i)=>{
+   let c=Math.cos(rotation),s=Math.sin(rotation);
+   let x=p.x*c-p.y*s,y=p.x*s+p.y*c;
+   return {...p,i,x,y,depth:p.z+y*.12};
+ }).sort((a,b)=>a.depth-b.depth);
+ for(const p of sorted){
+   let perspective=1/(1.15-p.z*.18);
+   let x=cx+p.x*scale*perspective;
+   let y=cy-p.y*scale*perspective;
+   let pulse=.5+.5*Math.sin(t*2.2+p.seed);
+   let size=randStable(p.seed)*(.9+p.z*.35);
+   let bright=p.i%9===0;
+   let color=bright?`rgba(255,231,246,${.72+pulse*.25})`:`rgba(255,${55+Math.floor(pulse*55)},${145+Math.floor(pulse*55)},${.62+pulse*.32})`;
+   ctx.font=`${Math.max(5,size*7)}px Georgia`;
+   ctx.fillStyle=color;
+   ctx.shadowColor=bright?'#fff0fa':'#ff248d';ctx.shadowBlur=bright?8:5;
+   const ch=phrase[p.i%phrase.length];
+   ctx.fillText(ch,x,y);
+ }
+ ctx.shadowBlur=0;
+ requestAnimationFrame(draw);
+}
+function randStable(n){return .7+(Math.sin(n*91.7)*.5+.5)*.7}
+document.getElementById('again').addEventListener('click',()=>{start=performance.now();rotation=0});
+addEventListener('resize',resize);resize();requestAnimationFrame(draw);
+</script>
+</body></html>
